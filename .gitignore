@@ -1,0 +1,105 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# ============================================
+# Vendor binaries (download via scripts/fetch_vendor_files.sh)
+# ============================================
+
+# Windows installers and CAD models
+*.exe
+*.STEP
+*.zip
+
+# Build artifacts from Sample-Source-Code
+**/bin/
+**/obj/
+**/Release/
+**/Debug/
+
+# Compiled object files / static libs
+**/*.o
+**/*.obj
+**/*.a
+**/*.lib
+
+# Compiled DLLs
+**/*.dll
+**/*.pdb
+
+# Visual Studio project artefacts
+**/*.ncb
+**/*.aps
+**/*.opt
+**/*.plg
+**/*.clw
+**/*.sdf
+**/*.suo
+**/*.user
+**/*.cache
+**/*.FileListAbsolute.txt
+**/*.GenerateResource.Cache
+**/*.resources
+**/*.vshost.exe
+**/*.vshost.exe.manifest
+**/*.exe.manifest
+**/*.exe.config
+
+# ============================================
+# Captures and logs
+# ============================================
+*.pcap
+*.pcapng
+*.log
+
+# Specific compiled test binaries (no extension)
+**/Performax_Linux_Driver_104/test
+**/Performax_Linux_Driver_104/test3
+
+# ============================================
+# Allow specific source files that should be tracked
+# even though they're under exe_files/
+# ============================================
+!exe_files/Sample-Source-Code/**/*.c
+!exe_files/Sample-Source-Code/**/*.h
+!exe_files/Sample-Source-Code/**/*.cpp
+!exe_files/Sample-Source-Code/**/*.hpp
+!exe_files/Sample-Source-Code/**/*.txt
+!exe_files/Sample-Source-Code/**/*.cs
+!exe_files/Sample-Source-Code/**/*.vb
+!exe_files/Sample-Source-Code/**/*.resx
+!exe_files/Sample-Source-Code/**/*.config
+!exe_files/Sample-Source-Code/**/*.settings
+!exe_files/Sample-Source-Code/**/*.myapp
+!exe_files/Sample-Source-Code/**/*.sln
+!exe_files/Sample-Source-Code/**/*.csproj
+!exe_files/Sample-Source-Code/**/*.csproj.user
+!exe_files/Sample-Source-Code/**/*.vbproj
+!exe_files/Sample-Source-Code/**/*.dsp
+!exe_files/Sample-Source-Code/**/*.dsw
+!exe_files/Sample-Source-Code/**/*.rc
+!exe_files/Sample-Source-Code/**/*.ico
+!exe_files/Sample-Source-Code/**/*.rc2
+!exe_files/Sample-Source-Code/**/*.vi
+!exe_files/Sample-Source-Code/**/*.Designer.cs
+!exe_files/Sample-Source-Code/**/*.Designer.vb

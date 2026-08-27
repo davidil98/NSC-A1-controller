@@ -1,0 +1,257 @@
+# BAMS Controller — NSC-A1 Python Driver
+
+Pure-Python driver for the **Newmark Systems NSC-A1** single-axis stepper motor
+controller (rebaded ARCUS Performax). Talks directly to USB bulk endpoints using
+`pyusb` — no vendor DLL, no Windows, no QuickMotion.
+
+## Hardware
+
+- NSC-A1 stepper motor controller + driver
+- +24 VDC power supply (motor side)
+- USB 2.0 cable (data-capable, not charge-only)
+- Linux host (tested on Raspberry Pi, Debian-based)
+
+USB identifiers (lsusb):
+
+```
+Bus 001 Device 004: ID 1589:a101 ARCUS Arcus-USB
+```
+
+## Installation
+
+System packages (Debian/Ubuntu/Raspbian):
+
+```bash
+sudo apt install tshark
+sudo modprobe usbmon
+sudo chmod 666 /dev/usbmon*
+```
+
+Conda environment:
+
+```bash
+conda create -n bams_cnt python=3.14
+conda activate bams_cnt
+pip install pyusb
+```
+
+udev rule (so non-root users can access the device):
+
+```bash
+sudo tee /etc/udev/rules.d/99-arcus-nsc.rules <<'EOF'
+SUBSYSTEM=="usb", ATTR{idVendor}=="1589", ATTR{idProduct}=="a101", MODE="0666"
+EOF
+sudo udevadm control --reload
+sudo udevadm trigger
+```
+
+## Quick start
+
+CLI smoke + motion test (run as root or after udev rule):
+
+```bash
+sudo $(conda env list | awk '/bams_cnt/{print $2"/bin/python"}') bams_drivers.py
+```
+
+The CLI does:
+
+1. Connects and runs the vendor handshake (control transfer `0x40/0x02/0x02`)
+2. Reads `VER`, `ID`, `MST`
+3. Configures `LSPD=200`, `HSPD=2000`, `POL=16`, `ACC=300`, `EO=1`
+4. Runs `INC`, `X+100`, waits for `MST=0`, `X-100`, waits again
+5. Disables motor (`EO=0`) and releases the device
+
+## Library usage
+
+```python
+from bams import NSC_A1
+
+with NSC_A1() as ctrl:
+    # Reads
+    print(ctrl.ver())        # "V241BL"
+    print(ctrl.id())         # "Ace-Series-SDE"
+    print(ctrl.mst())        # "0" = ready
+
+    # Configure
+    ctrl.lspd_set(200)
+    ctrl.hspd_set(2000)
+    ctrl.pol_set(16)
+    ctrl.acc_set(300)
+
+    # Move
+    ctrl.eo = True
+    ctrl.inc()
+    ctrl.x(100)
+    ctrl.wait_idle(timeout=30)
+    ctrl.x(-100)
+    ctrl.wait_idle()
+
+    ctrl.eo = False
+```
+
+### API
+
+`NSC_A1` is a context manager. All methods raise `NSC_A1Error` on protocol-level failures.
+
+| Method | Returns | Purpose |
+|---|---|---|
+| `connect()` / `disconnect()` | — | Open / close USB session, run vendor handshake |
+| `ver()` | str | Firmware version |
+| `id()` | str | Product ID |
+| `mst()` | str | Motor status (`0` = ready) |
+| `px()` | int \| None | Position (NOT supported in V241BL firmware) |
+| `ps()` | int | Pulse speed |
+| `dn()` | str | Device name |
+| `rt()` | str | Response type |
+| `eo` (getter) | bool \| None | Motor enabled |
+| `eo` (setter) | — | Enable / disable motor |
+| `hspd()` / `lspd()` / `acc()` / `dec()` | int | Read speed / accel params |
+| `hspd_set(v)` / `lspd_set(v)` / `acc_set(v)` / `dec_set(v)` | — | Write params |
+| `px_set(v)` | — | Set current position |
+| `abs()` / `inc()` | — | Switch to absolute / incremental mode |
+| `x(pos)` | — | Move (absolute if ABS, relative if INC) |
+| `stop()` / `abort()` | — | Ramp stop / immediate stop |
+| `jog_pos()` / `jog_neg()` | — | Continuous jog |
+| `home_pos()` / `home_neg()` | — | Home routines |
+| `wait_idle(timeout=30)` | bool | Block until MST == 0 |
+| `send_recv(cmd, retries=3)` | str \| None | Low-level send / receive |
+
+## Protocol details
+
+The driver talks to two bulk endpoints (EP 2 OUT, EP 2 IN) at 64 bytes per packet.
+Commands are ASCII in upper-case, terminated by `\r`, padded with `\x00`:
+
+```
+56 45 52 0D 00 00 ...   = "VER\r" + null padding (64 bytes total)
+```
+
+Responses are also 64 bytes with `\x00` padding. The device reuses its buffer, so
+spurious bytes from previous responses can leak in — strip on the first `\x00`.
+
+### The handshake (critical)
+
+The `PerformaxCom.dll` performs a vendor-specific control transfer right after
+claiming interface 0. **Without it, the firmware ignores every bulk command.**
+The handshake is *not* documented in the NSC-A1 user manual.
+
+```
+1. claim_interface(0)
+2. ctrl_transfer(bmRequestType=0x40, bRequest=0x02,
+                 wValue=0x02, wIndex=0, data=empty)   # OPEN
+3. (optional) ctrl_transfer(... wValue=0x01)            # FLUSH
+... bulk transfers ...
+N. ctrl_transfer(... wValue=0x04)                      # CLOSE
+N+1. release_interface(0)
+```
+
+`wValue` codes (`bRequest=0x02`, `wIndex=0`):
+
+| `wValue` | Meaning |
+|---|---|
+| `0x01` | Flush buffers (`fnPerformaxComFlush`) |
+| `0x02` | Open / handshake (`fnPerformaxComOpen`) |
+| `0x04` | Close (`fnPerformaxComClose`) |
+
+The Linux driver source in `ArcusPerformaxDriver.c` is the authoritative reference
+for this handshake — it implements the same DLL API using libusb.
+
+## Known limitations
+
+This is firmware **V241BL** of the NSC-A1. Several commands listed in the manual
+return `?CMD` (command not recognized):
+
+- `PX` / `EO` / `POL` / `HSPD` / `LSPD` / `ACC` / `DEC` / `DN` (reads)
+- Reads may start failing after many open/close cycles. **Power cycle** of the
+  +24 VDC (5–10 s off, then back on) restores normal behaviour.
+- `VER` (firmware version) sometimes needs at least one *write* to be sent first
+  before it answers. The CLI test sends `LSPD=` etc. before any read for this
+  reason.
+
+If `?CMD` responses appear mid-session: stop, power cycle, retry.
+
+## Troubleshooting
+
+**Device not found**
+
+```bash
+lsusb | grep 1589
+```
+
+If missing: check USB cable (data-capable, not charge-only), check the +24 VDC
+LED on the NSC-A1.
+
+**Permission denied on `/dev/bus/usb/...`**
+
+```bash
+groups        # check you're in a group that can read the device
+cat /etc/udev/rules.d/99-arcus-nsc.rules
+sudo udevadm trigger
+```
+
+Or run with `sudo` as a quick workaround.
+
+**Firmware stops responding after many tests**
+
+Power cycle the NSC-A1 (turn +24 VDC off for ~10 s, back on). Do not skip this —
+V241BL loses state quickly under repeated open/close.
+
+**Capture USB traffic for debugging**
+
+```bash
+./capture_usbmon.py -t 25 -o /tmp/nsc.pcap
+tshark -r /tmp/nsc.pcap -V | less
+```
+
+The capture script wraps `tshark` on `usbmon` and runs `bams_drivers.py` in
+parallel so you can see exactly which bytes are exchanged.
+
+## Project layout
+
+```
+bams_controller/
+├── bams/                 # reusable library
+│   ├── __init__.py       # exports NSC_A1, NSC_A1Error
+│   ├── driver.py         # NSC_A1 class + vendor handshake
+│   └── commands.py       # command strings and constants
+├── bams_drivers.py       # CLI: smoke test + motion test
+├── capture_usbmon.py     # USB traffic capture helper
+├── docs/                 # NSC-A1 manual
+├── exe_files/            # NOT in git — fetch via scripts/fetch_vendor_files.sh
+├── scripts/
+│   └── fetch_vendor_files.sh
+└── README.md             # this file
+```
+
+### Vendor binaries
+
+`exe_files/` is git-ignored. The repo runs without it, but if you want the
+Windows installers and the full vendor Sample-Source-Code for reference:
+
+```bash
+./scripts/fetch_vendor_files.sh           # download + verify SHA256
+./scripts/fetch_vendor_files.sh --verify  # verify only
+./scripts/fetch_vendor_files.sh --clean   # remove fetched files
+```
+
+Fetched files:
+
+| File | Source | Size |
+|---|---|---|
+| `Performax USB Setup 4.01.3.exe` | Newmark Systems | 12 MB |
+| `QuickMotion_NSC-A1_Setup_1.0.2.exe` | Newmark Systems | 6 MB |
+| `Sample-Source-Code.zip` | Newmark Systems (extracts into `exe_files/Sample-Source-Code/`) | 2.6 MB |
+| `NSC-A1.STEP` | Newmark Systems (CAD, from `NSC-A1.zip`) | 2.7 MB |
+
+## References
+
+- `docs/NSC-A1_Manual_Rev_1.3.0.pdf` — vendor manual
+- `exe_files/Sample-Source-Code/Sample Code/Performax_Linux_Driver_104/ArcusPerformaxDriver.c` — Linux driver source (key reference)
+- `exe_files/Sample-Source-Code/Sample Code/PerformaxCom.h` — DLL API
+- Newmark Systems product page: https://www.newmarksystems.com/motion-controllers/nsc-a1/
+- ARCUS Performax framework: https://www.arcus.com/
+
+## License
+
+For internal use at the BAMS lab. The vendor sample code in `exe_files/` is the
+property of ARCUS Technology / Newmark Systems Inc. — refer to its license file
+in `ArcusPerformaxDriver.lic`.
