@@ -17,7 +17,7 @@ from bams.driver import NSC_A1
 LSPD = 200      # steps/s en aproximación (~0.72 mm/s con 277.78 steps/mm)
 HSPD = 8000     # steps/s en trayectoria (~7.2 mm/s)
 ACC = 900       # ms de aceleración
-STEPS = 20000     # pasos por movimiento (~1.8 mm con 277.78 steps/mm)
+STEPS = 20000     # pasos por movimiento (~72.0 mm con 277.78 steps/mm)
 CYCLES = 3      # número de idas-y-vueltas
 PAUSE_S = 1.0   # pausa entre ciclos (s)
 

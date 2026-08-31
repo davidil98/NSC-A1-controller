@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador NSC-A1 — back_forth.py</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #1a1a1a;
+  color: #e0e0e0;
+  padding: 20px;
+  line-height: 1.5;
+}
+h1 { font-size: 1.5em; margin-bottom: 10px; color: #4fc3f7; }
+h2 { font-size: 1.1em; margin: 15px 0 10px; color: #81c784; }
+.container { max-width: 1400px; margin: 0 auto; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+.panel {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 6px;
+  padding: 15px;
+}
+.param-row {
+  display: grid;
+  grid-template-columns: 120px 1fr 80px 60px;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.param-row label { font-weight: 500; }
+.param-row input[type="range"] { width: 100%; }
+.param-row input[type="number"] {
+  background: #1a1a1a;
+  border: 1px solid #555;
+  color: #e0e0e0;
+  padding: 4px 8px;
+  border-radius: 3px;
+  width: 100%;
+}
+.param-row .unit { color: #888; font-size: 0.9em; }
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.toggle-row input[type="checkbox"] { width: 18px; height: 18px; }
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.metric {
+  background: #1a1a1a;
+  padding: 8px 12px;
+  border-radius: 4px;
+  border-left: 3px solid #4fc3f7;
+}
+.metric-label { font-size: 0.85em; color: #888; }
+.metric-value { font-size: 1.1em; font-weight: 600; color: #4fc3f7; }
+canvas {
+  display: block;
+  background: #1a1a1a;
+  border: 1px solid #444;
+  border-radius: 4px;
+  margin-top: 10px;
+}
+.controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 15px;
+  flex-wrap: wrap;
+}
+button {
+  background: #4fc3f7;
+  color: #1a1a1a;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.95em;
+}
+button:hover { background: #29b6f6; }
+button:disabled { background: #555; cursor: not-allowed; }
+button.secondary { background: #555; color: #e0e0e0; }
+button.secondary:hover { background: #666; }
+select {
+  background: #1a1a1a;
+  border: 1px solid #555;
+  color: #e0e0e0;
+  padding: 6px 10px;
+  border-radius: 4px;
+}
+.cmd-log {
+  background: #1a1a1a;
+  border: 1px solid #444;
+  border-radius: 4px;
+  padding: 10px;
+  max-height: 300px;
+  overflow-y: auto;
+  font-family: 'Courier New', monospace;
+  font-size: 0.9em;
+}
+.cmd-entry {
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  border-radius: 3px;
+  border-left: 3px solid #555;
+}
+.cmd-entry.sent { background: #1e3a5f; border-left-color: #4fc3f7; }
+.cmd-entry.response { background: #1e3a1e; border-left-color: #81c784; }
+.cmd-entry.poll { background: #2a2a2a; border-left-color: #888; font-size: 0.85em; }
+.cmd-entry.error { background: #5f1e1e; border-left-color: #ef5350; }
+.cmd-time { color: #888; margin-right: 10px; }
+.cmd-text { font-weight: 600; }
+.cmd-desc { color: #aaa; font-size: 0.85em; margin-left: 10px; }
+.ref-panel {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 6px;
+  padding: 15px;
+  margin-top: 20px;
+}
+.ref-item {
+  margin-bottom: 12px;
+  padding-left: 15px;
+  border-left: 2px solid #4fc3f7;
+}
+.ref-cmd { font-family: monospace; font-weight: 600; color: #4fc3f7; }
+.ref-desc { color: #ccc; font-size: 0.9em; margin-top: 4px; }
+.warning {
+  background: #5f4a1e;
+  border-left: 3px solid #ffa726;
+  padding: 10px;
+  border-radius: 4px;
+  margin-top: 10px;
+}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>🔧 Simulador NSC-A1 — back_forth.py</h1>
+<p style="color:#888; margin-bottom:20px;">Simulación interactiva del perfil de movimiento trapezoidal. Ajusta los parámetros y observa cómo se comporta la plataforma.</p>
+
+<div class="grid">
+  <div class="panel">
+    <h2>Parámetros de movimiento</h2>
+    <div class="param-row">
+      <label>LSPD (vel. baja)</label>
+      <input type="range" id="lspd_slider" min="10" max="1000" value="200">
+      <input type="number" id="lspd_input" min="10" max="1000" value="200">
+      <span class="unit">pps</span>
+    </div>
+    <div class="param-row">
+      <label>HSPD (vel. alta)</label>
+      <input type="range" id="hspd_slider" min="100" max="20000" value="8000">
+      <input type="number" id="hspd_input" min="100" max="20000" value="8000">
+      <span class="unit">pps</span>
+    </div>
+    <div class="param-row">
+      <label>ACC (aceleración)</label>
+      <input type="range" id="acc_slider" min="10" max="5000" value="900">
+      <input type="number" id="acc_input" min="10" max="5000" value="900">
+      <span class="unit">ms</span>
+    </div>
+    <div class="param-row">
+      <label>DEC (deceleración)</label>
+      <input type="range" id="dec_slider" min="10" max="5000" value="900" disabled>
+      <input type="number" id="dec_input" min="10" max="5000" value="900" disabled>
+      <span class="unit">ms</span>
+    </div>
+    <div class="param-row">
+      <label>STEPS (pasos)</label>
+      <input type="range" id="steps_slider" min="100" max="100000" value="20000">
+      <input type="number" id="steps_input" min="100" max="100000" value="20000">
+      <span class="unit">pasos</span>
+    </div>
+    <div class="param-row">
+      <label>CYCLES (ciclos)</label>
+      <input type="range" id="cycles_slider" min="1" max="20" value="3">
+      <input type="number" id="cycles_input" min="1" max="20" value="3">
+      <span class="unit">ciclos</span>
+    </div>
+    <div class="param-row">
+      <label>PAUSE_S (pausa)</label>
+      <input type="range" id="pause_slider" min="0" max="10" value="1" step="0.1">
+      <input type="number" id="pause_input" min="0" max="10" value="1" step="0.1">
+      <span class="unit">s</span>
+    </div>
+    <div class="toggle-row">
+      <input type="checkbox" id="edec_toggle">
+      <label for="edec_toggle">EDEC=1 (usar DEC independiente)</label>
+    </div>
+    <div class="toggle-row">
+      <input type="checkbox" id="scv_toggle">
+      <label for="scv_toggle">SCV=1 (perfil S-curve en vez de trapezoidal)</label>
+    </div>
+    <button id="reset_btn" class="secondary" style="margin-top:10px;">↺ Restaurar valores de back_forth.py</button>
+  </div>
+
+  <div class="panel">
+    <h2>Métricas derivadas</h2>
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">Distancia por movimiento</div>
+        <div class="metric-value" id="metric_mm">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Vel. LSPD</div>
+        <div class="metric-value" id="metric_lspd_mm">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Vel. HSPD</div>
+        <div class="metric-value" id="metric_hspd_mm">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Duración fase accel</div>
+        <div class="metric-value" id="metric_accel_time">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Duración fase decel</div>
+        <div class="metric-value" id="metric_decel_time">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Duración fase crucero</div>
+        <div class="metric-value" id="metric_cruise_time">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Tiempo por ciclo</div>
+        <div class="metric-value" id="metric_cycle_time">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Tiempo total</div>
+        <div class="metric-value" id="metric_total_time">—</div>
+      </div>
+    </div>
+    <div id="warning_box"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Animación de la plataforma</h2>
+  <canvas id="stage_canvas" width="1400" height="200"></canvas>
+  <div style="margin-top:10px; display:flex; gap:20px; align-items:center;">
+    <div><strong>MST:</strong> <span id="mst_display">0</span> <span id="mst_desc" style="color:#888;">(idle)</span></div>
+    <div><strong>EO:</strong> <span id="eo_display">0</span></div>
+    <div><strong>Posición:</strong> <span id="pos_display">0.00</span> mm</div>
+    <div><strong>Velocidad:</strong> <span id="vel_display">0</span> pps</div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Gráficas de movimiento</h2>
+  <canvas id="graphs_canvas" width="1400" height="400"></canvas>
+</div>
+
+<div class="panel">
+  <h2>Controles de simulación</h2>
+  <div class="controls">
+    <button id="play_btn">▶ Play</button>
+    <button id="pause_btn" disabled>⏸ Pausa</button>
+    <button id="reset_sim_btn" class="secondary">⟲ Reset</button>
+    <label style="margin-left:20px;">Velocidad:</label>
+    <select id="speed_select">
+      <option value="0.5">0.5x</option>
+      <option value="1" selected>1x</option>
+      <option value="2">2x</option>
+      <option value="5">5x</option>
+      <option value="10">10x</option>
+    </select>
+    <div style="margin-left:auto; color:#888;">Tiempo simulado: <span id="sim_time">0.00</span>s</div>
+  </div>
+  <h2>Log de comandos</h2>
+  <div class="cmd-log" id="cmd_log"></div>
+</div>
+
+<div class="ref-panel">
+  <h2>📚 Referencia de comandos</h2>
+  <div class="ref-item">
+    <div class="ref-cmd">LSPD=[value]</div>
+    <div class="ref-desc">Velocidad baja inicial/final en pasos/segundo (pps). El motor arranca y termina a esta velocidad.</div>
+  </div>
+  <div class="ref-item">
+    <div class="ref-cmd">HSPD=[value]</div>
+    <div class="ref-desc">Velocidad alta (crucero) en pps. Velocidad máxima durante el movimiento.</div>
+  </div>
+  <div class="ref-item">
+    <div class="ref-cmd">ACC=[value]</div>
+    <div class="ref-desc">Tiempo de aceleración en milisegundos. Duración del ramp-up de LSPD a HSPD.</div>
+  </div>
+  <div class="ref-item">
+    <div class="ref-cmd">DEC=[value] + EDEC=1</div>
+    <div class="ref-desc">Tiempo de deceleración en ms. Por defecto (EDEC=0) usa ACC. Con EDEC=1 usa DEC independiente.</div>
+  </div>
+  <div class="ref-item">
+    <div class="ref-cmd">SCV=[0|1]</div>
+    <div class="ref-desc">Perfil de velocidad: 0=trapezoidal (por defecto), 1=S-curve (aceleración suave tipo coseno).</div>
+  </div>
+  <div class="ref-item">
+    <div class="ref-cmd">EO=[0|1]</div>
+    <div class="ref-desc">Enable Output. 1=habilita motor, 0=deshabilita. Debe estar en 1 para mover.</div>
+  </div>
+  <div class="ref-item">
+    <div class="ref-cmd">INC</div>
+    <div class="ref-desc">Modo incremental. Los siguientes X son relativos a la posición actual.</div>
+  </div>
+  <div class="ref-item">
+    <div class="ref-cmd">X[±value]</div>
+    <div class="ref-desc">Mover N pasos relativos (positivo o negativo). Responde "OK" inmediatamente.</div>
+  </div>
+  <div class="ref-item">
+    <div class="ref-cmd">MST (read)</div>
+    <div class="ref-desc">Motor Status (bits): 1=vel. constante, 2=acelerando, 4=decelerando. 0=idle. Ej: 3=acel+constante, 5=decel+constante.</div>
+  </div>
+  <div class="ref-item">
+    <div class="ref-cmd">STOP</div>
+    <div class="ref-desc">Parada con rampa de deceleración. Se usa en timeout o Ctrl+C.</div>
+  </div>
+</div>
+</div>
+
+<script>
+const STEPS_PER_MM = 277.78;
+
+class MotionProfile {
+  constructor(lspd, hspd, acc, dec, steps, scv) {
+    this.lspd = lspd;
+    this.hspd = hspd;
+    this.acc = acc / 1000;
+    this.dec = dec / 1000;
+    this.steps = steps;
+    this.scv = scv;
+    this.compute();
+  }
+
+  compute() {
+    const accelSteps = (this.lspd + this.hspd) / 2 * this.acc;
+    const decelSteps = (this.hspd + this.lspd) / 2 * this.dec;
+    const totalRampSteps = accelSteps + decelSteps;
+
+    if (totalRampSteps >= this.steps) {
+      this.triangular = true;
+      const peakSpeed = Math.sqrt((2 * this.steps * this.lspd) / (this.acc + this.dec) + this.lspd * this.lspd);
+      this.peakSpeed = Math.min(peakSpeed, this.hspd);
+      this.accelTime = (this.peakSpeed - this.lspd) / ((this.hspd - this.lspd) / this.acc);
+      this.decelTime = (this.peakSpeed - this.lspd) / ((this.hspd - this.lspd) / this.dec);
+      this.cruiseTime = 0;
+      this.accelSteps = (this.lspd + this.peakSpeed) / 2 * this.accelTime;
+      this.decelSteps = (this.peakSpeed + this.lspd) / 2 * this.decelTime;
+      this.cruiseSteps = 0;
+    } else {
+      this.triangular = false;
+      this.peakSpeed = this.hspd;
+      this.accelTime = this.acc;
+      this.decelTime = this.dec;
+      this.accelSteps = accelSteps;
+      this.decelSteps = decelSteps;
+      this.cruiseSteps = this.steps - accelSteps - decelSteps;
+      this.cruiseTime = this.cruiseSteps / this.hspd;
+    }
+
+    this.totalTime = this.accelTime + this.cruiseTime + this.decelTime;
+  }
+
+  getSpeed(t) {
+    if (t < 0) return this.lspd;
+    if (t < this.accelTime) {
+      const frac = t / this.accelTime;
+      if (this.scv) {
+        return this.lspd + (this.peakSpeed - this.lspd) * (1 - Math.cos(Math.PI * frac)) / 2;
+      }
+      return this.lspd + (this.peakSpeed - this.lspd) * frac;
+    }
+    if (t < this.accelTime + this.cruiseTime) {
+      return this.peakSpeed;
+    }
+    if (t < this.totalTime) {
+      const frac = (t - this.accelTime - this.cruiseTime) / this.decelTime;
+      if (this.scv) {
+        return this.peakSpeed - (this.peakSpeed - this.lspd) * (1 - Math.cos(Math.PI * frac)) / 2;
+      }
+      return this.peakSpeed - (this.peakSpeed - this.lspd) * frac;
+    }
+    return this.lspd;
+  }
+
+  getPosition(t) {
+    if (t <= 0) return 0;
+    if (t >= this.totalTime) return this.steps;
+
+    let pos = 0;
+    if (t < this.accelTime) {
+      const frac = t / this.accelTime;
+      if (this.scv) {
+        pos = this.lspd * t + (this.peakSpeed - this.lspd) * this.accelTime * (frac - Math.sin(Math.PI * frac) / Math.PI);
+      } else {
+        pos = this.lspd * t + 0.5 * (this.peakSpeed - this.lspd) * t * frac;
+      }
+    } else if (t < this.accelTime + this.cruiseTime) {
+      pos = this.accelSteps + this.peakSpeed * (t - this.accelTime);
+    } else {
+      const dt = t - this.accelTime - this.cruiseTime;
+      const frac = dt / this.decelTime;
+      if (this.scv) {
+        pos = this.accelSteps + this.cruiseSteps + this.peakSpeed * dt - (this.peakSpeed - this.lspd) * this.decelTime * (frac - Math.sin(Math.PI * frac) / Math.PI);
+      } else {
+        pos = this.accelSteps + this.cruiseSteps + this.peakSpeed * dt - 0.5 * (this.peakSpeed - this.lspd) * dt * frac;
+      }
+    }
+    return pos;
+  }
+
+  getMST(t) {
+    if (t <= 0 || t >= this.totalTime) return 0;
+    if (t < this.accelTime) return 3;
+    if (t < this.accelTime + this.cruiseTime) return 1;
+    return 5;
+  }
+}
+
+class Simulator {
+  constructor() {
+    this.params = {
+      lspd: 200, hspd: 8000, acc: 900, dec: 900,
+      steps: 20000, cycles: 3, pause: 1.0,
+      edec: false, scv: false
+    };
+    this.simTime = 0;
+    this.playing = false;
+    this.speed = 1;
+    this.lastFrame = null;
+    this.commands = [];
+    this.commandIndex = 0;
+    this.buildSequence();
+    this.updateMetrics();
+    this.render();
+  }
+
+  buildSequence() {
+    this.commands = [];
+    let t = 0;
+    const profile = new MotionProfile(this.params.lspd, this.params.hspd, this.params.acc, this.params.dec, this.params.steps, this.params.scv);
+
+    this.commands.push({ time: t, cmd: `LSPD=${this.params.lspd}`, desc: 'Velocidad baja', type: 'sent' });
+    this.commands.push({ time: t, cmd: 'OK', type: 'response' });
+    t += 0.05;
+
+    this.commands.push({ time: t, cmd: `HSPD=${this.params.hspd}`, desc: 'Velocidad alta', type: 'sent' });
+    this.commands.push({ time: t, cmd: 'OK', type: 'response' });
+    t += 0.05;
+
+    this.commands.push({ time: t, cmd: `ACC=${this.params.acc}`, desc: 'Aceleración', type: 'sent' });
+    this.commands.push({ time: t, cmd: 'OK', type: 'response' });
+    t += 0.05;
+
+    if (this.params.edec) {
+      this.commands.push({ time: t, cmd: `DEC=${this.params.dec}`, desc: 'Deceleración', type: 'sent' });
+      this.commands.push({ time: t, cmd: 'OK', type: 'response' });
+      t += 0.05;
+      this.commands.push({ time: t, cmd: 'EDEC=1', desc: 'Usar DEC independiente', type: 'sent' });
+      this.commands.push({ time: t, cmd: 'OK', type: 'response' });
+      t += 0.05;
+    }
+
+    if (this.params.scv) {
+      this.commands.push({ time: t, cmd: 'SCV=1', desc: 'Perfil S-curve', type: 'sent' });
+      this.commands.push({ time: t, cmd: 'OK', type: 'response' });
+      t += 0.05;
+    }
+
+    this.commands.push({ time: t, cmd: 'EO=1', desc: 'Habilitar motor', type: 'sent' });
+    this.commands.push({ time: t, cmd: 'OK', type: 'response' });
+    t += 0.05;
+
+    this.commands.push({ time: t, cmd: 'INC', desc: 'Modo incremental', type: 'sent' });
+    this.commands.push({ time: t, cmd: 'OK', type: 'response' });
+    t += 0.1;
+
+    this.setupTime = t;
+
+    for (let cycle = 1; cycle <= this.params.cycles; cycle++) {
+      this.commands.push({ time: t, cmd: `MST`, desc: `Ciclo ${cycle}/${this.params.cycles}`, type: 'poll' });
+      this.commands.push({ time: t, cmd: '0', type: 'response' });
+      t += 0.05;
+
+      this.commands.push({ time: t, cmd: `X+${this.params.steps}`, desc: `+${this.params.steps} pasos`, type: 'sent' });
+      this.commands.push({ time: t, cmd: 'OK', type: 'response' });
+      t += 0.05;
+
+      const moveStart = t;
+      const pollInterval = 0.05;
+      for (let pt = 0; pt < profile.totalTime; pt += pollInterval) {
+        const mst = profile.getMST(pt);
+        this.commands.push({ time: moveStart + pt, cmd: 'MST', type: 'poll' });
+        this.commands.push({ time: moveStart + pt, cmd: String(mst), type: 'response' });
+      }
+      t = moveStart + profile.totalTime;
+
+      this.commands.push({ time: t, cmd: 'MST', desc: 'Movimiento completo', type: 'poll' });
+      this.commands.push({ time: t, cmd: '0', type: 'response' });
+      t += 0.05;
+
+      this.commands.push({ time: t, cmd: `X-${this.params.steps}`, desc: `-${this.params.steps} pasos`, type: 'sent' });
+      this.commands.push({ time: t, cmd: 'OK', type: 'response' });
+      t += 0.05;
+
+      const moveStart2 = t;
+      for (let pt = 0; pt < profile.totalTime; pt += pollInterval) {
+        const mst = profile.getMST(pt);
+        this.commands.push({ time: moveStart2 + pt, cmd: 'MST', type: 'poll' });
+        this.commands.push({ time: moveStart2 + pt, cmd: String(mst), type: 'response' });
+      }
+      t = moveStart2 + profile.totalTime;
+
+      this.commands.push({ time: t, cmd: 'MST', desc: 'Movimiento completo', type: 'poll' });
+      this.commands.push({ time: t, cmd: '0', type: 'response' });
+      t += 0.05;
+
+      if (cycle < this.params.cycles) {
+        this.commands.push({ time: t, cmd: `PAUSE ${this.params.pause}s`, type: 'poll' });
+        t += this.params.pause;
+      }
+    }
+
+    this.commands.push({ time: t, cmd: 'EO=0', desc: 'Deshabilitar motor', type: 'sent' });
+    this.commands.push({ time: t, cmd: 'OK', type: 'response' });
+
+    this.totalSimTime = t;
+  }
+
+  updateMetrics() {
+    const p = this.params;
+    const mm = p.steps / STEPS_PER_MM;
+    const lspd_mm = p.lspd / STEPS_PER_MM;
+    const hspd_mm = p.hspd / STEPS_PER_MM;
+
+    const profile = new MotionProfile(p.lspd, p.hspd, p.acc, p.dec, p.steps, p.scv);
+    const accelTime = profile.accelTime;
+    const decelTime = profile.decelTime;
+    const cruiseTime = profile.cruiseTime;
+    const cycleTime = 2 * profile.totalTime + p.pause;
+    const totalTime = this.setupTime + p.cycles * cycleTime;
+
+    document.getElementById('metric_mm').textContent = `${mm.toFixed(2)} mm`;
+    document.getElementById('metric_lspd_mm').textContent = `${lspd_mm.toFixed(3)} mm/s`;
+    document.getElementById('metric_hspd_mm').textContent = `${hspd_mm.toFixed(3)} mm/s`;
+    document.getElementById('metric_accel_time').textContent = `${(accelTime * 1000).toFixed(0)} ms`;
+    document.getElementById('metric_decel_time').textContent = `${(decelTime * 1000).toFixed(0)} ms`;
+    document.getElementById('metric_cruise_time').textContent = `${(cruiseTime * 1000).toFixed(0)} ms`;
+    document.getElementById('metric_cycle_time').textContent = `${cycleTime.toFixed(2)} s`;
+    document.getElementById('metric_total_time').textContent = `${totalTime.toFixed(2)} s`;
+
+    const warningBox = document.getElementById('warning_box');
+    if (profile.triangular) {
+      warningBox.innerHTML = `<div class="warning">⚠ Perfil triangular: no alcanza HSPD (${p.hspd} pps). Pico: ${profile.peakSpeed.toFixed(0)} pps</div>`;
+    } else if (p.hspd < p.lspd) {
+      warningBox.innerHTML = `<div class="warning">⚠ HSPD debe ser ≥ LSPD</div>`;
+    } else {
+      warningBox.innerHTML = '';
+    }
+  }
+
+  getCurrentState(t) {
+    const p = this.params;
+    const profile = new MotionProfile(p.lspd, p.hspd, p.acc, p.dec, p.steps, p.scv);
+
+    if (t < this.setupTime) {
+      return { pos: 0, vel: 0, mst: 0, eo: 0, cycle: 0, phase: 'setup' };
+    }
+
+    let localT = t - this.setupTime;
+    const cycleTime = 2 * profile.totalTime + p.pause;
+
+    for (let cycle = 1; cycle <= p.cycles; cycle++) {
+      if (localT < profile.totalTime) {
+        return {
+          pos: profile.getPosition(localT),
+          vel: profile.getSpeed(localT),
+          mst: profile.getMST(localT),
+          eo: 1,
+          cycle,
+          phase: 'forward'
+        };
+      }
+      localT -= profile.totalTime;
+
+      if (localT < profile.totalTime) {
+        return {
+          pos: p.steps - profile.getPosition(localT),
+          vel: -profile.getSpeed(localT),
+          mst: profile.getMST(localT),
+          eo: 1,
+          cycle,
+          phase: 'backward'
+        };
+      }
+      localT -= profile.totalTime;
+
+      if (localT < p.pause) {
+        return { pos: 0, vel: 0, mst: 0, eo: 1, cycle, phase: 'pause' };
+      }
+      localT -= p.pause;
+    }
+
+    return { pos: 0, vel: 0, mst: 0, eo: 0, cycle: p.cycles, phase: 'done' };
+  }
+
+  render() {
+    const state = this.getCurrentState(this.simTime);
+    const mm = state.pos / STEPS_PER_MM;
+
+    document.getElementById('mst_display').textContent = state.mst;
+    const mstDesc = state.mst === 0 ? '(idle)' :
+                    state.mst === 1 ? '(vel. constante)' :
+                    state.mst === 3 ? '(acelerando)' :
+                    state.mst === 5 ? '(decelerando)' : '';
+    document.getElementById('mst_desc').textContent = mstDesc;
+    document.getElementById('eo_display').textContent = state.eo;
+    document.getElementById('pos_display').textContent = mm.toFixed(2);
+    document.getElementById('vel_display').textContent = Math.abs(state.vel).toFixed(0);
+    document.getElementById('sim_time').textContent = this.simTime.toFixed(2);
+
+    this.renderStage(state);
+    this.renderGraphs();
+    this.renderCommands();
+  }
+
+  renderStage(state) {
+    const canvas = document.getElementById('stage_canvas');
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const mm = state.pos / STEPS_PER_MM;
+    const maxMm = this.params.steps / STEPS_PER_MM;
+    const scale = (canvas.width - 100) / maxMm;
+    const carriageX = 50 + mm * scale;
+
+    ctx.strokeStyle = '#555';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(50, 100);
+    ctx.lineTo(canvas.width - 50, 100);
+    ctx.stroke();
+
+    ctx.fillStyle = '#4fc3f7';
+    ctx.fillRect(carriageX - 30, 80, 60, 40);
+    ctx.strokeStyle = '#29b6f6';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(carriageX - 30, 80, 60, 40);
+
+    ctx.fillStyle = '#888';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('0 mm', 50, 140);
+    ctx.fillText(`${maxMm.toFixed(1)} mm`, canvas.width - 50, 140);
+    ctx.fillText(`${mm.toFixed(2)} mm`, carriageX, 70);
+
+    ctx.strokeStyle = '#81c784';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(50, 100);
+    ctx.lineTo(50, 130);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(canvas.width - 50, 100);
+    ctx.lineTo(canvas.width - 50, 130);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  renderGraphs() {
+    const canvas = document.getElementById('graphs_canvas');
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const p = this.params;
+    const profile = new MotionProfile(p.lspd, p.hspd, p.acc, p.dec, p.steps, p.scv);
+    const totalTime = this.setupTime + p.cycles * (2 * profile.totalTime + p.pause);
+
+    const samples = 1000;
+    const positions = [];
+    const velocities = [];
+    const dt = totalTime / samples;
+
+    for (let i = 0; i <= samples; i++) {
+      const t = i * dt;
+      const state = this.getCurrentState(t);
+      positions.push(state.pos / STEPS_PER_MM);
+      velocities.push(Math.abs(state.vel) / STEPS_PER_MM);
+    }
+
+    const maxPos = Math.max(...positions);
+    const maxVel = Math.max(...velocities);
+
+    const graphHeight = 180;
+    const graphWidth = canvas.width - 100;
+    const x0 = 50;
+    const y0Pos = 50;
+    const y0Vel = 250;
+
+    ctx.strokeStyle = '#444';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0Pos);
+    ctx.lineTo(x0 + graphWidth, y0Pos);
+    ctx.lineTo(x0 + graphWidth, y0Pos + graphHeight);
+    ctx.lineTo(x0, y0Pos + graphHeight);
+    ctx.lineTo(x0, y0Pos);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x0, y0Vel);
+    ctx.lineTo(x0 + graphWidth, y0Vel);
+    ctx.lineTo(x0 + graphWidth, y0Vel + graphHeight);
+    ctx.lineTo(x0, y0Vel + graphHeight);
+    ctx.lineTo(x0, y0Vel);
+    ctx.stroke();
+
+    ctx.fillStyle = '#4fc3f7';
+    ctx.font = '14px sans-serif';
+    ctx.fillText('Posición (mm)', x0, y0Pos - 10);
+    ctx.fillStyle = '#81c784';
+    ctx.fillText('Velocidad (mm/s)', x0, y0Vel - 10);
+
+    ctx.strokeStyle = '#4fc3f7';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= samples; i++) {
+      const x = x0 + (i / samples) * graphWidth;
+      const y = y0Pos + graphHeight - (positions[i] / maxPos) * graphHeight;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = '#81c784';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= samples; i++) {
+      const x = x0 + (i / samples) * graphWidth;
+      const y = y0Vel + graphHeight - (velocities[i] / maxVel) * graphHeight;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    const cursorX = x0 + (this.simTime / totalTime) * graphWidth;
+    ctx.strokeStyle = '#ffa726';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(cursorX, y0Pos);
+    ctx.lineTo(cursorX, y0Pos + graphHeight);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cursorX, y0Vel);
+    ctx.lineTo(cursorX, y0Vel + graphHeight);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = '#888';
+    ctx.font = '11px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('0', x0 - 20, y0Pos + graphHeight);
+    ctx.fillText(maxPos.toFixed(1), x0 - 40, y0Pos + 10);
+    ctx.fillText('0', x0 - 20, y0Vel + graphHeight);
+    ctx.fillText(maxVel.toFixed(2), x0 - 40, y0Vel + 10);
+  }
+
+  renderCommands() {
+    const log = document.getElementById('cmd_log');
+    const visibleCommands = this.commands.filter(c => c.time <= this.simTime);
+    const last50 = visibleCommands.slice(-50);
+
+    log.innerHTML = last50.map(c => {
+      const timeStr = c.time.toFixed(2).padStart(6, ' ');
+      const desc = c.desc ? `<span class="cmd-desc">${c.desc}</span>` : '';
+      return `<div class="cmd-entry ${c.type}">
+        <span class="cmd-time">[${timeStr}s]</span>
+        <span class="cmd-text">${c.cmd}</span>
+        ${desc}
+      </div>`;
+    }).join('');
+
+    log.scrollTop = log.scrollHeight;
+  }
+
+  play() {
+    if (this.playing) return;
+    this.playing = true;
+    this.lastFrame = performance.now();
+    this.animate();
+  }
+
+  pause() {
+    this.playing = false;
+  }
+
+  reset() {
+    this.playing = false;
+    this.simTime = 0;
+    this.render();
+  }
+
+  animate() {
+    if (!this.playing) return;
+
+    const now = performance.now();
+    const delta = (now - this.lastFrame) / 1000;
+    this.lastFrame = now;
+
+    this.simTime += delta * this.speed;
+    if (this.simTime > this.totalSimTime) {
+      this.simTime = this.totalSimTime;
+      this.playing = false;
+    }
+
+    this.render();
+
+    if (this.playing) {
+      requestAnimationFrame(() => this.animate());
+    }
+  }
+}
+
+const sim = new Simulator();
+
+function syncParam(name, value) {
+  sim.params[name] = value;
+  sim.buildSequence();
+  sim.updateMetrics();
+  sim.reset();
+  sim.render();
+}
+
+['lspd', 'hspd', 'acc', 'dec', 'steps', 'cycles', 'pause'].forEach(name => {
+  const slider = document.getElementById(`${name}_slider`);
+  const input = document.getElementById(`${name}_input`);
+
+  slider.addEventListener('input', () => {
+    const val = parseFloat(slider.value);
+    input.value = val;
+    syncParam(name, val);
+  });
+
+  input.addEventListener('input', () => {
+    const val = parseFloat(input.value);
+    if (!isNaN(val)) {
+      slider.value = val;
+      syncParam(name, val);
+    }
+  });
+});
+
+document.getElementById('edec_toggle').addEventListener('change', (e) => {
+  sim.params.edec = e.target.checked;
+  const decSlider = document.getElementById('dec_slider');
+  const decInput = document.getElementById('dec_input');
+  decSlider.disabled = !e.target.checked;
+  decInput.disabled = !e.target.checked;
+  sim.buildSequence();
+  sim.updateMetrics();
+  sim.reset();
+  sim.render();
+});
+
+document.getElementById('scv_toggle').addEventListener('change', (e) => {
+  sim.params.scv = e.target.checked;
+  sim.buildSequence();
+  sim.updateMetrics();
+  sim.reset();
+  sim.render();
+});
+
+document.getElementById('reset_btn').addEventListener('click', () => {
+  const defaults = { lspd: 200, hspd: 8000, acc: 900, dec: 900, steps: 20000, cycles: 3, pause: 1.0 };
+  Object.keys(defaults).forEach(name => {
+    const val = defaults[name];
+    document.getElementById(`${name}_slider`).value = val;
+    document.getElementById(`${name}_input`).value = val;
+    sim.params[name] = val;
+  });
+  document.getElementById('edec_toggle').checked = false;
+  document.getElementById('scv_toggle').checked = false;
+  sim.params.edec = false;
+  sim.params.scv = false;
+  document.getElementById('dec_slider').disabled = true;
+  document.getElementById('dec_input').disabled = true;
+  sim.buildSequence();
+  sim.updateMetrics();
+  sim.reset();
+  sim.render();
+});
+
+document.getElementById('play_btn').addEventListener('click', () => {
+  sim.play();
+  document.getElementById('play_btn').disabled = true;
+  document.getElementById('pause_btn').disabled = false;
+});
+
+document.getElementById('pause_btn').addEventListener('click', () => {
+  sim.pause();
+  document.getElementById('play_btn').disabled = false;
+  document.getElementById('pause_btn').disabled = true;
+});
+
+document.getElementById('reset_sim_btn').addEventListener('click', () => {
+  sim.reset();
+  document.getElementById('play_btn').disabled = false;
+  document.getElementById('pause_btn').disabled = true;
+});
+
+document.getElementById('speed_select').addEventListener('change', (e) => {
+  sim.speed = parseFloat(e.target.value);
+});
+</script>
+</body>
+</html>
