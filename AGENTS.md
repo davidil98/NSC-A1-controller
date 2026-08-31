@@ -150,7 +150,7 @@ Tipos de respuesta:
 2. **Conectar** USB.
 3. **Ejecutar** el script:
    ```bash
-   sudo /home/david/miniconda3/envs/bams_cnt/bin/python bams_drivers.py
+   sudo ~/miniconda3/envs/bams_cnt/bin/python bams_drivers.py
    ```
 4. El driver hace:
    - Smoke test: VER, ID, MST
@@ -175,7 +175,7 @@ sudo chmod 666 /dev/usbmon*
 ./capture_usbmon.py -t 25 -o /tmp/nsc.pcap
 
 # Solo capturar (sin driver)
-/home/david/miniconda3/envs/bams_cnt/bin/python capture_usbmon.py --no-driver -o /tmp/nsc.pcap
+~/miniconda3/envs/bams_cnt/bin/python capture_usbmon.py --no-driver -o /tmp/nsc.pcap
 
 # Inspeccionar
 tshark -r /tmp/nsc.pcap -Y 'usb.src contains "1.X." || usb.dst contains "1.X."' -V | less

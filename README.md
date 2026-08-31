@@ -17,6 +17,12 @@ USB identifiers (lsusb):
 Bus 001 Device 004: ID 1589:a101 ARCUS Arcus-USB
 ```
 
+And verify status:
+
+```bash
+dmesg | grep -iE '1589|a101' 
+```
+
 ## Installation
 
 System packages (Debian/Ubuntu/Raspbian):
@@ -24,15 +30,6 @@ System packages (Debian/Ubuntu/Raspbian):
 ```bash
 sudo apt install tshark
 sudo modprobe usbmon
-sudo chmod 666 /dev/usbmon*
-```
-
-Conda environment:
-
-```bash
-conda create -n bams_cnt python=3.14
-conda activate bams_cnt
-pip install pyusb
 ```
 
 udev rule (so non-root users can access the device):
@@ -45,12 +42,25 @@ sudo udevadm control --reload
 sudo udevadm trigger
 ```
 
-## Quick start
-
-CLI smoke + motion test (run as root or after udev rule):
+Verify changes
 
 ```bash
-sudo $(conda env list | awk '/bams_cnt/{print $2"/bin/python"}') bams_drivers.py
+ls -l /dev/bus/usb/*/*
+```
+
+Conda environment:
+
+```bash
+conda env create -f environment.yml
+conda activate bams_cnt
+```
+
+## Quick start
+
+CLI smoke + motion test (run as root or after udev rule, with conda env activated):
+
+```bash
+python bams_drivers.py
 ```
 
 The CLI does:
