@@ -23,12 +23,23 @@ And verify status:
 dmesg | grep -iE '1589|a101' 
 ```
 
+You should found there's no virtual serial port like /dev/ttyACM0, this is the start point to work with this driver.
+
+```
+[ 8076.248766] usb 1-2: New USB device found, idVendor=1589, idProduct=a101, bcdDevice= 1.00
+```
+
 ## Installation
 
-System packages (Debian/Ubuntu/Raspbian):
+System packages (Fedora/Debian/Ubuntu/Raspbian):
 
 ```bash
+#--for Debian/Ubuntu/Raspbian--
 sudo apt install tshark
+#--for Fedora--
+sudo dnf install wireshark-cli
+
+#For all systems
 sudo modprobe usbmon
 ```
 
