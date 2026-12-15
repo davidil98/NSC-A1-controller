@@ -82,6 +82,25 @@ The CLI does:
 4. Runs `INC`, `X+100`, waits for `MST=0`, `X-100`, waits again
 5. Disables motor (`EO=0`) and releases the device
 
+## GUI (PyQt5)
+
+Interactive GUI for manual deposition moves (forward / back) with keyboard
+shortcuts:
+
+```bash
+sudo /home/dibarra/.conda/envs/bams_cnt/bin/python examples/gui_controller.py
+```
+
+Two tabs:
+
+- **Configuración** — key assignment (forward / back), movement parameters
+  (LSPD, HSPD, ACC, steps per move) and a connection test.
+- **Movimiento y estado** — a single toggle button Conectar/Desconectar, live
+  status (connection + MST) and discrete move buttons + STOP.
+
+Each key press moves a fixed number of steps (window must have focus). Keys and
+parameters are persisted to `~/.config/bams_controller/config.json`.
+
 ## Library usage
 
 ```python
