@@ -6,9 +6,15 @@ Flujo:
     3. Desconectar (desactiva motor y libera el dispositivo).
 
 Uso:
-    sudo /home/david/miniconda3/envs/bams_cnt/bin/python examples/gui_forward_back.py
+    conda activate bams_cnt
+    python examples/gui_forward_back.py
+
+Requiere la regla udev instalada una vez (./scripts/install_udev_rule.sh); no
+hace falta ejecutar con sudo.
 """
 import sys
+from pathlib import Path
+
 from PyQt5.QtWidgets import (
                              QApplication, QMainWindow, QWidget, QVBoxLayout, 
                              QHBoxLayout, QGridLayout, QGroupBox, QLabel, 
@@ -16,7 +22,7 @@ from PyQt5.QtWidgets import (
                             )
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 
-# Importamos tu driver (asumimos que está en el path como en tu script original)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 try:
     from bams.driver import NSC_A1
 except ImportError:

@@ -43,13 +43,23 @@ sudo dnf install wireshark-cli
 sudo modprobe usbmon
 ```
 
-udev rule (so non-root users can access the device):
+udev rule (one-time, lets any local user access the device without `sudo`):
+
+```bash
+./scripts/install_udev_rule.sh
+```
+
+This installs `/etc/udev/rules.d/99-arcus-nsc.rules` with `MODE="0666"`,
+reloads the udev rules and triggers USB devices. Reconnect the NSC-A1 after
+running it.
+
+Manual equivalent:
 
 ```bash
 sudo tee /etc/udev/rules.d/99-arcus-nsc.rules <<'EOF'
 SUBSYSTEM=="usb", ATTR{idVendor}=="1589", ATTR{idProduct}=="a101", MODE="0666"
 EOF
-sudo udevadm control --reload
+sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
 
@@ -63,12 +73,20 @@ Conda environment:
 
 ```bash
 conda env create -f environment.yml
+# or update an existing environment:
+# conda env update -n bams_cnt -f environment.yml
 conda activate bams_cnt
 ```
 
+`environment.yml` only lists top-level dependencies, so conda selects the
+correct builds for your platform (x86_64 or Raspberry Pi aarch64). If your
+shell has not initialized conda, use `conda run -n bams_cnt python ...` instead
+of `conda activate`.
+
 ## Quick start
 
-CLI smoke + motion test (run as root or after udev rule, with conda env activated):
+CLI smoke + motion test (with conda env activated and udev rule installed; no
+`sudo` needed):
 
 ```bash
 python bams_drivers.py
@@ -88,8 +106,13 @@ Interactive GUI for manual deposition moves (forward / back) with keyboard
 shortcuts:
 
 ```bash
-sudo /home/dibarra/.conda/envs/bams_cnt/bin/python examples/gui_controller.py
+conda activate bams_cnt
+python examples/gui_controller.py
 ```
+
+Install the udev rule once first (`./scripts/install_udev_rule.sh`) and reconnect
+the NSC-A1 so no `sudo` is needed. If `conda activate` is not available in your
+shell, run `conda run -n bams_cnt python examples/gui_controller.py`.
 
 Two tabs:
 
@@ -98,8 +121,10 @@ Two tabs:
 - **Movimiento y estado** — a single toggle button Conectar/Desconectar, live
   status (connection + MST) and discrete move buttons + STOP.
 
-Each key press moves a fixed number of steps (window must have focus). Keys and
-parameters are persisted to `~/.config/bams_controller/config.json`.
+Each key press moves a fixed number of steps only while the window has focus and
+the **Movimiento y estado** tab is active (shortcuts are disabled in
+**Configuración** to avoid accidents). Keys and parameters are persisted to
+`~/.config/bams_controller/config.json` (or `$XDG_CONFIG_HOME`).
 
 ## Library usage
 
@@ -222,13 +247,27 @@ LED on the NSC-A1.
 
 **Permission denied on `/dev/bus/usb/...`**
 
+Install/reload the udev rule, reconnect the device and check permissions:
+
 ```bash
-groups        # check you're in a group that can read the device
-cat /etc/udev/rules.d/99-arcus-nsc.rules
-sudo udevadm trigger
+./scripts/install_udev_rule.sh
+ls -l /dev/bus/usb/*/*
 ```
 
-Or run with `sudo` as a quick workaround.
+The NSC-A1 device should show `crw-rw-rw-`. Do not run the GUI with `sudo`:
+it changes `HOME` and `PATH`, which breaks conda environment resolution,
+display access and configuration saving.
+
+**Wrong Python / missing `PyQt5` or `usb`**
+
+```bash
+conda activate bams_cnt
+which python
+python -c "import usb, PyQt5; print('OK')"
+```
+
+`which python` should point inside the `bams_cnt` environment. If your shell has
+not initialized conda, use `conda run -n bams_cnt python examples/gui_controller.py`.
 
 **Firmware stops responding after many tests**
 
@@ -258,7 +297,9 @@ bams_controller/
 ├── docs/                 # NSC-A1 manual
 ├── exe_files/            # NOT in git — fetch via scripts/fetch_vendor_files.sh
 ├── scripts/
-│   └── fetch_vendor_files.sh
+│   ├── fetch_vendor_files.sh
+│   ├── install_udev_rule.sh
+│   └── 99-arcus-nsc.rules
 └── README.md             # this file
 ```
 

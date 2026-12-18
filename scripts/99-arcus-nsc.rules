@@ -1,0 +1,1 @@
+SUBSYSTEM=="usb", ATTR{idVendor}=="1589", ATTR{idProduct}=="a101", MODE="0666"

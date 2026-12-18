@@ -1,9 +1,12 @@
 """Mueve la plataforma hacia adelante y atrás N ciclos.
 
 Uso:
-    sudo /home/david/miniconda3/envs/bams_cnt/bin/python examples/back_forth.py
+    conda activate bams_cnt
+    python examples/back_forth.py
 
-Editar las constantes de abajo para ajustar recorrido, velocidad y número de ciclos.
+Requiere la regla udev instalada una vez (./scripts/install_udev_rule.sh); no
+hace falta ejecutar con sudo. Editar las constantes de abajo para ajustar
+recorrido, velocidad y número de ciclos.
 """
 import sys
 from pathlib import Path

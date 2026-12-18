@@ -6,14 +6,20 @@ Dos pestañas:
     * Movimiento     — botón conmutable Conectar/Desconectar, estado y
                        movimiento discreto adelante/atrás + STOP.
 
-Las teclas físicas mueven un número fijo de pasos por pulsación (solo con la
-ventana enfocada). Teclas y parámetros se guardan en:
-    ~/.config/bams_controller/config.json
+Las teclas físicas mueven un número fijo de pasos por pulsación (solo en la
+pestaña Movimiento y estado y con la ventana enfocada). Teclas y parámetros se
+guardan en ~/.config/bams_controller/config.json (o en XDG_CONFIG_HOME).
 
 Uso:
-    sudo /home/dibarra/miniconda3/envs/bams_cnt/bin/python examples/gui_controller.py
+    conda activate bams_cnt
+    python examples/gui_controller.py
+
+Requiere instalar la regla udev una vez:
+    ./scripts/install_udev_rule.sh
+No es necesario ejecutar la GUI con sudo.
 """
 import json
+import os
 import sys
 import threading
 import time
@@ -22,12 +28,14 @@ from pathlib import Path
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QKeySequence
 from PyQt5.QtWidgets import (
+    QAbstractSpinBox,
     QApplication,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QKeySequenceEdit,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QPushButton,
     QShortcut,
@@ -47,7 +55,14 @@ except Exception as _import_error:
 else:
     IMPORT_ERROR = None
 
-CONFIG_DIR = Path.home() / ".config" / "bams_controller"
+
+def _config_dir():
+    xdg_config = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg_config) if xdg_config else Path.home() / ".config"
+    return base / "bams_controller"
+
+
+CONFIG_DIR = _config_dir()
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
 STEPS_PER_MM = 277.78
@@ -100,6 +115,7 @@ class ControllerGUI(QMainWindow):
         self._busy = False
         self._moving = False
         self._loading = False
+        self._shortcuts = []
 
         self._build_ui()
         self._load_config()
@@ -111,10 +127,12 @@ class ControllerGUI(QMainWindow):
         self.setCentralWidget(central)
         root = QVBoxLayout(central)
 
-        tabs = QTabWidget()
-        root.addWidget(tabs)
-        tabs.addTab(self._build_config_tab(), "Configuración")
-        tabs.addTab(self._build_motion_tab(), "Movimiento y estado")
+        self.tabs = QTabWidget()
+        root.addWidget(self.tabs)
+        self.tabs.addTab(self._build_config_tab(), "Configuración")
+        self.motion_tab = self._build_motion_tab()
+        self.tabs.addTab(self.motion_tab, "Movimiento y estado")
+        self.tabs.currentChanged.connect(self._refresh_shortcuts)
 
         group_log = QGroupBox("Log")
         log_layout = QVBoxLayout(group_log)
@@ -123,6 +141,11 @@ class ControllerGUI(QMainWindow):
         log_layout.addWidget(self.log_text)
         root.addWidget(group_log)
 
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self._append_log(
+                "[!] Ejecutando como root/sudo: la configuración se guardará en el HOME "
+                "de root. Instala la regla udev y ejecuta la GUI sin sudo."
+            )
         if IMPORT_ERROR is not None:
             self._append_log(f"[!] Driver no disponible: {IMPORT_ERROR}")
 
@@ -222,31 +245,70 @@ class ControllerGUI(QMainWindow):
         return tab
 
     # ------------------------------------------------------- configuración
+    @staticmethod
+    def _sequence_text(sequence):
+        return sequence.toString(QKeySequence.PortableText)
+
+    def _key_text(self, edit):
+        return self._sequence_text(edit.keySequence())
+
+    @staticmethod
+    def _set_spin_value(spin, value, default):
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            number = default
+        spin.setValue(max(spin.minimum(), min(spin.maximum(), number)))
+
     def _load_config(self):
         cfg = dict(DEFAULT_CONFIG)
         try:
-            data = json.loads(CONFIG_FILE.read_text())
-        except Exception:
+            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("el archivo no contiene un objeto JSON")
+        except FileNotFoundError:
+            data = {}
+        except Exception as exc:
+            self._append_log(f"[!] No se pudo leer la configuración: {exc}")
             data = {}
         cfg.update({k: data[k] for k in DEFAULT_CONFIG if k in data})
 
+        def load_key(value, default):
+            sequence = QKeySequence(str(value))
+            if sequence.isEmpty() or sequence.count() != 1:
+                self._append_log(
+                    f"[!] Tecla inválida en configuración: {value!r}; usando [{default}]."
+                )
+                sequence = QKeySequence(default)
+            return sequence
+
+        fwd = load_key(cfg["key_fwd"], DEFAULT_CONFIG["key_fwd"])
+        back = load_key(cfg["key_back"], DEFAULT_CONFIG["key_back"])
+        if self._sequence_text(fwd) == self._sequence_text(back):
+            self._append_log(
+                "[!] Teclas duplicadas en la configuración; usando valores por defecto."
+            )
+            fwd = QKeySequence(DEFAULT_CONFIG["key_fwd"])
+            back = QKeySequence(DEFAULT_CONFIG["key_back"])
+
         self._loading = True
         try:
-            self.key_fwd_edit.setKeySequence(QKeySequence(str(cfg["key_fwd"])))
-            self.key_back_edit.setKeySequence(QKeySequence(str(cfg["key_back"])))
-            self.spin_lspd.setValue(int(cfg["lspd"]))
-            self.spin_hspd.setValue(int(cfg["hspd"]))
-            self.spin_acc.setValue(int(cfg["acc"]))
-            self.spin_steps.setValue(int(cfg["steps"]))
+            self.key_fwd_edit.setKeySequence(fwd)
+            self.key_back_edit.setKeySequence(back)
+            self._set_spin_value(self.spin_lspd, cfg["lspd"], DEFAULT_CONFIG["lspd"])
+            self._set_spin_value(self.spin_hspd, cfg["hspd"], DEFAULT_CONFIG["hspd"])
+            self._set_spin_value(self.spin_acc, cfg["acc"], DEFAULT_CONFIG["acc"])
+            self._set_spin_value(self.spin_steps, cfg["steps"], DEFAULT_CONFIG["steps"])
         finally:
             self._loading = False
         self._on_steps_changed()
+        self._rebuild_shortcuts()
         self._update_hint()
 
     def _save_config(self):
         cfg = {
-            "key_fwd": self.key_fwd_edit.keySequence().toString(QKeySequence.PortableText),
-            "key_back": self.key_back_edit.keySequence().toString(QKeySequence.PortableText),
+            "key_fwd": self._key_text(self.key_fwd_edit),
+            "key_back": self._key_text(self.key_back_edit),
             "lspd": self.spin_lspd.value(),
             "hspd": self.spin_hspd.value(),
             "acc": self.spin_acc.value(),
@@ -254,7 +316,7 @@ class ControllerGUI(QMainWindow):
         }
         try:
             CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-            CONFIG_FILE.write_text(json.dumps(cfg, indent=2))
+            CONFIG_FILE.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         except Exception as exc:
             self._append_log(f"[!] No se pudo guardar la configuración: {exc}")
 
@@ -294,18 +356,104 @@ class ControllerGUI(QMainWindow):
         self.btn_back.setEnabled(can_move)
         self.btn_stop.setEnabled(connected)
 
+        self._refresh_shortcuts()
         self._update_hint()
 
     def _update_hint(self):
-        kf = self.key_fwd_edit.keySequence().toString(QKeySequence.PortableText)
-        kb = self.key_back_edit.keySequence().toString(QKeySequence.PortableText)
+        kf = self._key_text(self.key_fwd_edit)
+        kb = self._key_text(self.key_back_edit)
         self.hint_label.setText(
-            f"Teclas: [{kf}] adelante · [{kb}] atrás (con la ventana enfocada)"
+            f"Teclas: [{kf}] adelante · [{kb}] atrás "
+            "(solo en esta pestaña y con la ventana enfocada)"
         )
 
-    def _on_keys_changed(self):
-        if not self._loading:
-            self._save_config()
+    def _rebuild_shortcuts(self):
+        for shortcut in self._shortcuts:
+            shortcut.setEnabled(False)
+            shortcut.deleteLater()
+        self._shortcuts = []
+
+        bindings = (
+            (self.key_fwd_edit.keySequence(), +1),
+            (self.key_back_edit.keySequence(), -1),
+        )
+        seen = set()
+        for sequence, sign in bindings:
+            text = self._sequence_text(sequence)
+            if sequence.isEmpty() or sequence.count() != 1 or text in seen:
+                continue
+            seen.add(text)
+            shortcut = QShortcut(sequence, self)
+            shortcut.setContext(Qt.WindowShortcut)
+            shortcut.setAutoRepeat(False)
+            shortcut.activated.connect(lambda s=sign: self._on_shortcut_move(s))
+            self._shortcuts.append(shortcut)
+        self._refresh_shortcuts()
+
+    def _refresh_shortcuts(self, *_args):
+        tabs = getattr(self, "tabs", None)
+        motion_tab = getattr(self, "motion_tab", None)
+        active = (
+            self._connected
+            and not self._busy
+            and NSC_A1 is not None
+            and tabs is not None
+            and motion_tab is not None
+            and tabs.currentWidget() is motion_tab
+        )
+        for shortcut in self._shortcuts:
+            shortcut.setEnabled(active)
+
+    def _on_shortcut_move(self, sign):
+        if not self.isActiveWindow():
+            return
+        widget = QApplication.focusWidget()
+        while widget is not None:
+            if isinstance(widget, (QKeySequenceEdit, QAbstractSpinBox, QLineEdit)):
+                return
+            widget = widget.parentWidget()
+        self._on_move(sign)
+
+    def _on_keys_changed(self, *_args):
+        if self._loading:
+            self._update_hint()
+            return
+        sender = self.sender()
+        self._loading = True
+        try:
+            for edit, default in (
+                (self.key_fwd_edit, DEFAULT_CONFIG["key_fwd"]),
+                (self.key_back_edit, DEFAULT_CONFIG["key_back"]),
+            ):
+                sequence = edit.keySequence()
+                if sequence.isEmpty() or sequence.count() != 1:
+                    edit.setKeySequence(QKeySequence(default))
+                    label = "adelante" if edit is self.key_fwd_edit else "atrás"
+                    self._append_log(
+                        f"[!] Tecla no válida para {label}; restaurada a [{default}]."
+                    )
+            if self._key_text(self.key_fwd_edit) == self._key_text(self.key_back_edit):
+                if sender is self.key_back_edit:
+                    edit = self.key_back_edit
+                    other_text = self._key_text(self.key_fwd_edit)
+                    candidates = (DEFAULT_CONFIG["key_back"], DEFAULT_CONFIG["key_fwd"])
+                    label = "atrás"
+                else:
+                    edit = self.key_fwd_edit
+                    other_text = self._key_text(self.key_back_edit)
+                    candidates = (DEFAULT_CONFIG["key_fwd"], DEFAULT_CONFIG["key_back"])
+                    label = "adelante"
+                for candidate in candidates:
+                    if candidate != other_text:
+                        edit.setKeySequence(QKeySequence(candidate))
+                        self._append_log(
+                            f"[!] Las teclas no pueden coincidir; {label} restaurada a [{candidate}]."
+                        )
+                        break
+        finally:
+            self._loading = False
+        self._rebuild_shortcuts()
+        self._save_config()
         self._update_hint()
 
     def _on_steps_changed(self):
@@ -458,7 +606,7 @@ class ControllerGUI(QMainWindow):
         self._run_task(task)
 
     def _on_move(self, sign):
-        if self._busy:
+        if self._busy or not self._connected:
             return
         steps = self.spin_steps.value()
 

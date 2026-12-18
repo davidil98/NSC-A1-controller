@@ -17,6 +17,7 @@ from .commands import (
 )
 from . import commands as cmds
 
+import errno
 import time
 
 import usb.core
@@ -47,72 +48,108 @@ class NSC_A1:
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.disconnect()
 
+    @staticmethod
+    def _is_permission_error(exc):
+        texto = str(exc).lower()
+        return (
+            getattr(exc, "errno", None) == errno.EACCES
+            or "access denied" in texto
+            or "permission denied" in texto
+        )
+
+    @classmethod
+    def _translate_usb_error(cls, exc, dev=None):
+        if dev is not None:
+            try:
+                usb.util.dispose_resources(dev)
+            except Exception:
+                pass
+        if cls._is_permission_error(exc):
+            return NSC_A1Error(
+                "Permiso denegado al dispositivo USB (EACCES). "
+                "Instala la regla udev con ./scripts/install_udev_rule.sh, "
+                "reconecta el NSC-A1 y ejecuta sin sudo."
+            )
+        return NSC_A1Error(f"Error USB durante la conexión: {exc}")
+
     def connect(self):
         if self.dev is not None:
             raise NSC_A1Error("Ya conectado.")
 
-        dev = usb.core.find(idVendor=VID, idProduct=PID)
+        try:
+            dev = usb.core.find(idVendor=VID, idProduct=PID)
+        except usb.core.USBError as e:
+            raise self._translate_usb_error(e) from e
         if dev is None:
             raise NSC_A1Error("No se encontró el NSC-A1.")
 
-        print(f"[1/6] Dispositivo: bus={dev.bus}, addr={dev.address}, bcdDevice={dev.bcdDevice:#06x}")
+        try:
+            print(f"[1/6] Dispositivo: bus={dev.bus}, addr={dev.address}, bcdDevice={dev.bcdDevice:#06x}")
 
-        if dev.is_kernel_driver_active(INTERFACE_NUMBER):
-            dev.detach_kernel_driver(INTERFACE_NUMBER)
-            print(f"[2/6] Kernel driver desvinculado de interfaz {INTERFACE_NUMBER}")
-        else:
-            print("[2/6] Sin kernel driver activo")
+            if dev.is_kernel_driver_active(INTERFACE_NUMBER):
+                dev.detach_kernel_driver(INTERFACE_NUMBER)
+                print(f"[2/6] Kernel driver desvinculado de interfaz {INTERFACE_NUMBER}")
+            else:
+                print("[2/6] Sin kernel driver activo")
 
-        dev.set_configuration()
-        print("[3/6] Configuración activada")
+            dev.set_configuration()
+            print("[3/6] Configuración activada")
 
-        usb.util.claim_interface(dev, INTERFACE_NUMBER)
-        print(f"[4/6] Interfaz {INTERFACE_NUMBER} reclamada")
+            usb.util.claim_interface(dev, INTERFACE_NUMBER)
+            print(f"[4/6] Interfaz {INTERFACE_NUMBER} reclamada")
 
-        self._vendor_control(dev, CTRL_OPEN, "OPEN")
-        print("[5/6] Handshake vendor control transfer enviado")
-        time.sleep(0.1)
+            self._vendor_control(dev, CTRL_OPEN, "OPEN")
+            print("[5/6] Handshake vendor control transfer enviado")
+            time.sleep(0.1)
 
-        self._vendor_control(dev, CTRL_FLUSH, "FLUSH")
-        print("[5b/6] vendor_control FLUSH enviado")
+            self._vendor_control(dev, CTRL_FLUSH, "FLUSH")
+            print("[5b/6] vendor_control FLUSH enviado")
 
-        cfg = dev.get_active_configuration()
-        intf = cfg[(INTERFACE_NUMBER, 0)]
+            cfg = dev.get_active_configuration()
+            intf = cfg[(INTERFACE_NUMBER, 0)]
 
-        ep_out = usb.util.find_descriptor(
-            intf,
-            custom_match=lambda e: usb.util.endpoint_direction(e.bEndpointAddress) == usb.util.ENDPOINT_OUT,
-        )
-        ep_in = usb.util.find_descriptor(
-            intf,
-            custom_match=lambda e: usb.util.endpoint_direction(e.bEndpointAddress) == usb.util.ENDPOINT_IN,
-        )
+            ep_out = usb.util.find_descriptor(
+                intf,
+                custom_match=lambda e: usb.util.endpoint_direction(e.bEndpointAddress) == usb.util.ENDPOINT_OUT,
+            )
+            ep_in = usb.util.find_descriptor(
+                intf,
+                custom_match=lambda e: usb.util.endpoint_direction(e.bEndpointAddress) == usb.util.ENDPOINT_IN,
+            )
 
-        if ep_out is None or ep_in is None:
-            raise NSC_A1Error("Endpoints OUT o IN no encontrados.")
+            if ep_out is None or ep_in is None:
+                raise NSC_A1Error("Endpoints OUT o IN no encontrados.")
 
-        print(
-            f"[6/6] Endpoints: OUT=0x{ep_out.bEndpointAddress:02X} "
-            f"(wMaxPacketSize={ep_out.wMaxPacketSize}, bmAttributes=0x{ep_out.bmAttributes:02X}) "
-            f"IN=0x{ep_in.bEndpointAddress:02X} "
-            f"(wMaxPacketSize={ep_in.wMaxPacketSize}, bmAttributes=0x{ep_in.bmAttributes:02X})"
-        )
+            print(
+                f"[6/6] Endpoints: OUT=0x{ep_out.bEndpointAddress:02X} "
+                f"(wMaxPacketSize={ep_out.wMaxPacketSize}, bmAttributes=0x{ep_out.bmAttributes:02X}) "
+                f"IN=0x{ep_in.bEndpointAddress:02X} "
+                f"(wMaxPacketSize={ep_in.wMaxPacketSize}, bmAttributes=0x{ep_in.bmAttributes:02X})"
+            )
 
-        if ep_out.wMaxPacketSize != PACKET_SIZE or ep_in.wMaxPacketSize != PACKET_SIZE:
-            print(f"[!] Aviso: wMaxPacketSize != {PACKET_SIZE}")
+            if ep_out.wMaxPacketSize != PACKET_SIZE or ep_in.wMaxPacketSize != PACKET_SIZE:
+                print(f"[!] Aviso: wMaxPacketSize != {PACKET_SIZE}")
 
-        print("[6b/6] Drenando buffer IN (3 reads de 200ms)...")
-        for _ in range(3):
+            print("[6b/6] Drenando buffer IN (3 reads de 200ms)...")
+            for _ in range(3):
+                try:
+                    data = bytes(ep_in.read(PACKET_SIZE, timeout=200))
+                    print(f"       drain: {data[:16]!r}")
+                except usb.core.USBTimeoutError:
+                    print("       buffer limpio")
+                    break
+
+            self.dev = dev
+            self.ep_out = ep_out
+            self.ep_in = ep_in
+        except usb.core.USBError as e:
+            raise self._translate_usb_error(e, dev) from e
+        except Exception:
             try:
-                data = bytes(ep_in.read(PACKET_SIZE, timeout=200))
-                print(f"       drain: {data[:16]!r}")
-            except usb.core.USBTimeoutError:
-                print("       buffer limpio")
-                break
-
-        self.dev = dev
-        self.ep_out = ep_out
-        self.ep_in = ep_in
+                usb.util.dispose_resources(dev)
+            except Exception:
+                pass
+            raise
 
     def disconnect(self):
         if self.dev is None:

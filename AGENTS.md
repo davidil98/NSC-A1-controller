@@ -148,9 +148,10 @@ Tipos de respuesta:
 
 1. **Power cycle** del +24 VDC del NSC-A1 (espera 5-10s entre apagado y encendido).
 2. **Conectar** USB.
-3. **Ejecutar** el script:
+3. **Ejecutar** el script (con la regla udev instalada una vez con `./scripts/install_udev_rule.sh` y el entorno conda activado, sin `sudo`):
    ```bash
-   sudo ~/miniconda3/envs/bams_cnt/bin/python bams_drivers.py
+   conda activate bams_cnt
+   python bams_drivers.py
    ```
 4. El driver hace:
    - Smoke test: VER, ID, MST
@@ -174,8 +175,8 @@ sudo chmod 666 /dev/usbmon*
 # Capturar (25s) + ejecutar driver
 ./capture_usbmon.py -t 25 -o /tmp/nsc.pcap
 
-# Solo capturar (sin driver)
-~/miniconda3/envs/bams_cnt/bin/python capture_usbmon.py --no-driver -o /tmp/nsc.pcap
+# Solo capturar (sin driver; entorno conda activado)
+python capture_usbmon.py --no-driver -o /tmp/nsc.pcap
 
 # Inspeccionar
 tshark -r /tmp/nsc.pcap -Y 'usb.src contains "1.X." || usb.dst contains "1.X."' -V | less
