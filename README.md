@@ -69,13 +69,41 @@ Verify changes
 ls -l /dev/bus/usb/*/*
 ```
 
-Conda environment:
+Python environment (two supported options)
+
+The project needs two Python packages: `pyusb` (driver) and `PyQt5` (GUI). With
+conda, `libusb` is installed automatically; with uv/pip you must have the system
+library `libusb-1.0` (`libusb-1.0.so.0`) already installed.
+
+### Option A — uv (recommended, lightweight)
+
+```bash
+uv sync --extra gui
+```
+
+This creates a `.venv` in the repo and uses your system Python if it is 3.10–3.13
+(e.g. Puppy/Bookworm's Python 3.11). If no compatible Python is found, install one
+first with `uv python install 3.12`. Verify `libusb-1.0` is present:
+
+```bash
+ldconfig -p | grep libusb-1.0
+```
+
+Run the tools with `uv run`:
+
+```bash
+uv run bams_drivers.py
+uv run --extra gui examples/gui_controller.py
+```
+
+### Option B — conda
 
 ```bash
 conda env create -f environment.yml
 # or update an existing environment:
 # conda env update -n bams_cnt -f environment.yml
 conda activate bams_cnt
+python bams_drivers.py
 ```
 
 `environment.yml` only lists top-level dependencies, so conda selects the
@@ -85,10 +113,11 @@ of `conda activate`.
 
 ## Quick start
 
-CLI smoke + motion test (with conda env activated and udev rule installed; no
-`sudo` needed):
+CLI smoke + motion test (with the udev rule installed; no `sudo` needed):
 
 ```bash
+uv run bams_drivers.py          # uv
+# or, with conda activated:
 python bams_drivers.py
 ```
 
@@ -106,13 +135,14 @@ Interactive GUI for manual deposition moves (forward / back) with keyboard
 shortcuts:
 
 ```bash
-conda activate bams_cnt
+uv run --extra gui examples/gui_controller.py   # uv
+# or, with conda activated:
 python examples/gui_controller.py
 ```
 
 Install the udev rule once first (`./scripts/install_udev_rule.sh`) and reconnect
-the NSC-A1 so no `sudo` is needed. If `conda activate` is not available in your
-shell, run `conda run -n bams_cnt python examples/gui_controller.py`.
+the NSC-A1 so no `sudo` is needed. With conda, if `conda activate` is not
+available in your shell, use `conda run -n bams_cnt python examples/gui_controller.py`.
 
 Two tabs:
 
@@ -255,19 +285,34 @@ ls -l /dev/bus/usb/*/*
 ```
 
 The NSC-A1 device should show `crw-rw-rw-`. Do not run the GUI with `sudo`:
-it changes `HOME` and `PATH`, which breaks conda environment resolution,
-display access and configuration saving.
+it changes `HOME` and `PATH`, which breaks environment resolution (uv `.venv`
+or conda), display access and configuration saving.
 
 **Wrong Python / missing `PyQt5` or `usb`**
 
 ```bash
-conda activate bams_cnt
-which python
+uv run python -c "import usb, PyQt5; print('OK')"   # uv
+# or, with conda activated:
 python -c "import usb, PyQt5; print('OK')"
 ```
 
-`which python` should point inside the `bams_cnt` environment. If your shell has
-not initialized conda, use `conda run -n bams_cnt python examples/gui_controller.py`.
+With conda, `which python` should point inside the `bams_cnt` environment; with
+uv, `uv run python` uses the repo `.venv`.
+
+**GUI does not start (`Could not load the Qt platform plugin "xcb"`)**
+
+The pip `PyQt5` wheel bundles Qt5 but links against some system X11 libraries
+that a minimal Linux may lack. Diagnose with:
+
+```bash
+QT_DEBUG_PLUGINS=1 uv run --extra gui examples/gui_controller.py
+ldd .venv/lib/python3.11/site-packages/PyQt5/Qt5/plugins/platforms/libqxcb.so | grep "not found"
+```
+
+Then install the missing libraries with your package manager, e.g. on Debian /
+Puppy (PPM): `libxkbcommon-x11-0`, `libxcb-xinerama0`, `libxcb-icccm4`,
+`libxcb-image0`, `libxcb-keysyms1`, `libxcb-render-util0`, `libxcb-shape0`,
+`libxcb-xkb1`, `libegl1`.
 
 **Firmware stops responding after many tests**
 

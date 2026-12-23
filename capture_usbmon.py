@@ -17,9 +17,9 @@ def check_tshark():
     if path is None:
         print("[X] tshark no encontrado.")
         print("    Instálalo con:")
-        print("      sudo apt install tshark        # Debian/Ubuntu")
+        print("      sudo apt install tshark        # Debian/Ubuntu/Puppy")
         print("      sudo dnf install wireshark-cli # Fedora")
-        print("      conda install -c conda-forge wireshark  # conda")
+        print("    (tshark es una herramienta del sistema; no se instala con uv)")
         print("    Durante la instalación en Debian/Ubuntu, responde 'yes' a")
         print("    permitir que no-root capture (dumpcap con setuid).")
         sys.exit(1)

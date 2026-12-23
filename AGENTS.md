@@ -50,7 +50,8 @@ Regla udev (instalada en `/etc/udev/rules.d/99-arcus-nsc.rules`):
 SUBSYSTEM=="usb", ATTR{idVendor}=="1589", ATTR{idProduct}=="a101", MODE="0666"
 ```
 
-Entorno conda: `bams_cnt` (Python 3.14.7, pyusb 1.3.1).
+Entornos soportados: conda `bams_cnt` (`environment.yml`) o uv (`pyproject.toml` →
+`.venv`). Con uv: `uv sync --extra gui` y `uv run ...`.
 
 ## Cómo se hizo funcionar — el handshake clave
 
@@ -148,8 +149,10 @@ Tipos de respuesta:
 
 1. **Power cycle** del +24 VDC del NSC-A1 (espera 5-10s entre apagado y encendido).
 2. **Conectar** USB.
-3. **Ejecutar** el script (con la regla udev instalada una vez con `./scripts/install_udev_rule.sh` y el entorno conda activado, sin `sudo`):
+3. **Ejecutar** el script (con la regla udev instalada una vez con `./scripts/install_udev_rule.sh`, sin `sudo`):
    ```bash
+   uv run bams_drivers.py          # uv
+   # o con conda activado:
    conda activate bams_cnt
    python bams_drivers.py
    ```
@@ -175,7 +178,9 @@ sudo chmod 666 /dev/usbmon*
 # Capturar (25s) + ejecutar driver
 ./capture_usbmon.py -t 25 -o /tmp/nsc.pcap
 
-# Solo capturar (sin driver; entorno conda activado)
+# Solo capturar (sin driver)
+uv run capture_usbmon.py --no-driver -o /tmp/nsc.pcap   # uv
+# o con conda activado:
 python capture_usbmon.py --no-driver -o /tmp/nsc.pcap
 
 # Inspeccionar

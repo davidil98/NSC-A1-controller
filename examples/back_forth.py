@@ -1,6 +1,8 @@
 """Mueve la plataforma hacia adelante y atrás N ciclos.
 
-Uso:
+Uso (uv):
+    uv run examples/back_forth.py
+Uso (conda):
     conda activate bams_cnt
     python examples/back_forth.py
 

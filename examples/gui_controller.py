@@ -10,7 +10,9 @@ Las teclas físicas mueven un número fijo de pasos por pulsación (solo en la
 pestaña Movimiento y estado y con la ventana enfocada). Teclas y parámetros se
 guardan en ~/.config/bams_controller/config.json (o en XDG_CONFIG_HOME).
 
-Uso:
+Uso (uv):
+    uv run --extra gui examples/gui_controller.py
+Uso (conda):
     conda activate bams_cnt
     python examples/gui_controller.py
 

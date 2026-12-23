@@ -5,7 +5,9 @@ Flujo:
     2. Mover     (atrás o adelante N pasos con los parámetros actuales).
     3. Desconectar (desactiva motor y libera el dispositivo).
 
-Uso:
+Uso (uv):
+    uv run --extra gui examples/gui_forward_back.py
+Uso (conda):
     conda activate bams_cnt
     python examples/gui_forward_back.py
 
